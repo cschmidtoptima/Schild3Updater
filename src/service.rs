@@ -1,4 +1,4 @@
-use crate::{compatible_server, config::Settings, install, version_info};
+use crate::{compatible_servers, config::Settings, install, version_info};
 use anyhow::{bail, Context, Result};
 use reqwest::{blocking::Client, Url};
 use semver::Version;
@@ -37,6 +37,7 @@ pub struct UpdatePlan {
     pub server: Version,
     pub target: Version,
     pub asset: Asset,
+    pub compatible_servers: Vec<Version>,
 }
 
 pub fn http_client() -> Result<Client> {
@@ -77,13 +78,19 @@ pub fn server_version(client: &Client, address: &str) -> Result<Version> {
         .context("Der Server liefert keine eindeutige Versionsnummer.")
 }
 
-pub fn select_release(releases: Vec<Release>, server: &Version) -> Result<(Version, Asset)> {
+fn select_release(
+    releases: Vec<Release>,
+    server: &Version,
+) -> Result<(Version, Asset, Vec<Version>)> {
     let mut candidates = Vec::new();
     for release in releases {
-        if release.draft
-            || release.prerelease
-            || compatible_server(release.body.as_deref().unwrap_or("")).as_ref() != Some(server)
-        {
+        if release.draft || release.prerelease {
+            continue;
+        }
+        let Some(servers) = release.body.as_deref().and_then(compatible_servers) else {
+            continue;
+        };
+        if !servers.contains(server) {
             continue;
         }
         let Ok(version) = Version::parse(release.tag_name.trim_start_matches('v')) else {
@@ -98,7 +105,7 @@ pub fn select_release(releases: Vec<Release>, server: &Version) -> Result<(Versi
             .into_iter()
             .find(|asset| asset.name == expected)
         {
-            candidates.push((version, asset));
+            candidates.push((version, asset, servers));
         }
     }
     candidates.sort_by(|left, right| right.0.cmp(&left.0));
@@ -133,7 +140,7 @@ pub fn check(settings: &Settings, progress: &impl Fn(String)) -> Result<UpdatePl
             break;
         }
     }
-    let (target, asset) = select_release(releases, &server)?;
+    let (target, asset, compatible_servers) = select_release(releases, &server)?;
     if installed > target {
         bail!("Installierter Client {installed} ist neuer als die freigegebene Version {target} für Server {server}. Automatisches Downgrade ist gesperrt.");
     }
@@ -143,6 +150,7 @@ pub fn check(settings: &Settings, progress: &impl Fn(String)) -> Result<UpdatePl
         server,
         target,
         asset,
+        compatible_servers,
     })
 }
 
@@ -204,6 +212,20 @@ pub fn download(
     Ok(temporary)
 }
 
+fn verify_server_manifest(json: &[u8], server: &Version, compatible: &[Version]) -> Result<()> {
+    #[derive(Deserialize)]
+    struct ServerManifest {
+        server_version: String,
+    }
+    let manifest: ServerManifest = serde_json::from_slice(json)?;
+    if !compatible.contains(server)
+        || !compatible.contains(&Version::parse(&manifest.server_version)?)
+    {
+        bail!("Serverversion oder server.json im Paket entspricht nicht der Releasefreigabe. Keine Installation.");
+    }
+    Ok(())
+}
+
 pub fn update(plan: &UpdatePlan, progress: &impl Fn(String)) -> Result<std::path::PathBuf> {
     let directory = Path::new(plan.settings.client_dir.trim());
     let client = http_client()?;
@@ -222,15 +244,11 @@ pub fn update(plan: &UpdatePlan, progress: &impl Fn(String)) -> Result<std::path
     if version_info::client_version(staging.path())? != plan.target {
         bail!("Die EXE-Version im Paket entspricht nicht dem Release.");
     }
-    #[derive(Deserialize)]
-    struct ServerManifest {
-        server_version: String,
-    }
-    let manifest: ServerManifest =
-        serde_json::from_slice(&std::fs::read(staging.path().join("server.json"))?)?;
-    if Version::parse(&manifest.server_version)? != plan.server {
-        bail!("server.json im Paket passt nicht zum Server. Keine Installation.");
-    }
+    verify_server_manifest(
+        &std::fs::read(staging.path().join("server.json"))?,
+        &plan.server,
+        &plan.compatible_servers,
+    )?;
     if server_version(&client, &plan.settings.server_url)? != plan.server {
         bail!("Serverversion hat sich während des Downloads geändert. Bitte erneut prüfen.");
     }
@@ -269,9 +287,27 @@ mod tests {
             release("3.6.0", "1.5.1"),
             release("3.5.1", "1.4.1"),
         ];
-        let (version, _) = select_release(releases, &Version::new(1, 4, 1)).unwrap();
+        let (version, _, _) = select_release(releases, &Version::new(1, 4, 1)).unwrap();
         assert_eq!(version, Version::new(3, 5, 1));
         assert!(select_release(vec![release("3.6.0", "1.5.1")], &Version::new(1, 5, 2)).is_err());
+    }
+
+    #[test]
+    fn selects_release_for_both_explicit_server_versions_and_checks_manifest() {
+        let mut current = release("3.6.1", "1.5.1");
+        current.body = Some("Lauffähig mit SVWS-Server 1.5.1 & 1.5.2".into());
+        let releases = vec![release("3.6.0", "1.5.1"), current];
+        for server in [Version::new(1, 5, 1), Version::new(1, 5, 2)] {
+            let (version, asset, compatible) = select_release(releases.clone(), &server).unwrap();
+            assert_eq!(version, Version::new(3, 6, 1));
+            assert_eq!(asset.name, "Setup_SchILD3_v3.6.1.zip");
+            verify_server_manifest(br#"{"server_version":"1.5.1"}"#, &server, &compatible).unwrap();
+            assert!(
+                verify_server_manifest(br#"{"server_version":"1.5.3"}"#, &server, &compatible)
+                    .is_err()
+            );
+        }
+        assert!(select_release(releases, &Version::new(1, 5, 3)).is_err());
     }
 
     #[test]

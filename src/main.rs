@@ -13,6 +13,7 @@ const BRAND: egui::Color32 = egui::Color32::from_rgb(0, 53, 152);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 37, 47);
 const MUTED: egui::Color32 = egui::Color32::from_rgb(93, 103, 116);
 const BORDER: egui::Color32 = egui::Color32::from_rgb(213, 220, 229);
+const STARTUP_SIZE: [f32; 2] = [920.0, 820.0];
 
 fn configure_appearance(context: &egui::Context) {
     context.set_theme(egui::Theme::Light);
@@ -377,6 +378,59 @@ impl UpdaterApp {
 
 impl eframe::App for UpdaterApp {
     fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        self.show(context);
+    }
+}
+
+impl UpdaterApp {
+    fn show_log(&self, context: &egui::Context) {
+        let panel_height = (context.screen_rect().height() * 0.29).clamp(170.0, 350.0);
+        egui::TopBottomPanel::bottom("log_panel")
+            .exact_height(panel_height)
+            .frame(
+                egui::Frame::none()
+                    .fill(egui::Color32::WHITE)
+                    .inner_margin(egui::Margin::symmetric(28.0, 8.0)),
+            )
+            .show(context, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.horizontal(|ui| {
+                    ui.heading("Protokoll");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if symbol_button(
+                            ui,
+                            egui::include_image!("../assets/copy.svg"),
+                            "Protokoll kopieren",
+                        )
+                        .clicked()
+                        {
+                            context.copy_text(self.log.join("\n"));
+                        }
+                    });
+                });
+                egui::Frame::none()
+                    .fill(egui::Color32::from_rgb(243, 246, 249))
+                    .stroke(egui::Stroke::new(1.0_f32, BORDER))
+                    .rounding(5.0)
+                    .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("log")
+                            .stick_to_bottom(true)
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                if self.log.is_empty() {
+                                    ui.label(egui::RichText::new("Keine Einträge").color(MUTED));
+                                }
+                                for line in &self.log {
+                                    ui.add(egui::Label::new(line).wrap());
+                                }
+                            });
+                    });
+            });
+    }
+
+    fn show(&mut self, context: &egui::Context) {
         self.poll();
         if self.restarting {
             context.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -406,7 +460,7 @@ impl eframe::App for UpdaterApp {
             .frame(
                 egui::Frame::none()
                     .fill(BRAND)
-                    .inner_margin(egui::Margin::symmetric(28.0, 24.0)),
+                    .inner_margin(egui::Margin::symmetric(28.0, 18.0)),
             )
             .show(context, |ui| {
                 ui.horizontal(|ui| {
@@ -453,13 +507,15 @@ impl eframe::App for UpdaterApp {
                     });
                 });
             });
+        self.show_log(context);
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::none()
                     .fill(egui::Color32::WHITE)
-                    .inner_margin(28.0),
+                    .inner_margin(egui::Margin::symmetric(28.0, 14.0)),
             )
             .show(context, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
                 egui::ScrollArea::vertical()
                     .id_salt("workspace")
                     .auto_shrink([false, false])
@@ -539,7 +595,6 @@ impl eframe::App for UpdaterApp {
                                 }
                             },
                         );
-                        ui.add_space(8.0);
                         ui.separator();
                         ui.heading("Versionsabgleich");
                         ui.columns(3, |columns| {
@@ -557,7 +612,6 @@ impl eframe::App for UpdaterApp {
                                     self.plan.as_ref().map(|plan| plan.target.to_string()),
                                 ),
                             ]) {
-                                column.set_min_height(70.0);
                                 column.label(egui::RichText::new(label).size(14.0).color(MUTED));
                                 match value {
                                     Some(version) => {
@@ -604,7 +658,7 @@ impl eframe::App for UpdaterApp {
                                 });
                             },
                         );
-                        ui.horizontal_wrapped(|ui| {
+                        ui.horizontal(|ui| {
                             if self.busy {
                                 ui.spinner();
                             } else {
@@ -624,41 +678,6 @@ impl eframe::App for UpdaterApp {
                         if let Some(error) = &self.error {
                             ui.colored_label(egui::Color32::from_rgb(170, 35, 40), error);
                         }
-                        ui.separator();
-                        ui.horizontal(|ui| {
-                            ui.heading("Protokoll");
-                            ui.with_layout(
-                                egui::Layout::right_to_left(egui::Align::Center),
-                                |ui| {
-                                    if symbol_button(
-                                        ui,
-                                        egui::include_image!("../assets/copy.svg"),
-                                        "Protokoll kopieren",
-                                    )
-                                    .clicked()
-                                    {
-                                        context.copy_text(self.log.join("\n"));
-                                    }
-                                },
-                            );
-                        });
-                        egui::ScrollArea::vertical()
-                            .id_salt("log")
-                            .min_scrolled_height(100.0)
-                            .max_height(190.0)
-                            .stick_to_bottom(true)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                if self.log.is_empty() {
-                                    ui.label(egui::RichText::new("Keine Einträge").color(MUTED));
-                                }
-                                for line in &self.log {
-                                    ui.add(
-                                        egui::Label::new(egui::RichText::new(line).size(14.0))
-                                            .wrap(),
-                                    );
-                                }
-                            });
                     });
             });
         let mut check_updater = false;
@@ -785,7 +804,7 @@ fn main() -> eframe::Result<()> {
         "SchILD3 Updater",
         eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default()
-                .with_inner_size([920.0, 820.0])
+                .with_inner_size(STARTUP_SIZE)
                 .with_min_inner_size([680.0, 620.0])
                 .with_icon(app_icon()),
             ..Default::default()
@@ -852,6 +871,7 @@ mod tests {
             installed: semver::Version::new(3, 5, 0),
             server: semver::Version::new(1, 5, 1),
             target: semver::Version::new(3, 6, 0),
+            compatible_servers: vec![semver::Version::new(1, 5, 1)],
             asset: service::Asset {
                 name: "Setup_SchILD3_v3.6.0.zip".into(),
                 browser_download_url: String::new(),
@@ -990,6 +1010,45 @@ mod tests {
             schild3_updater::version_info::read_version(&std::env::current_exe().unwrap()).unwrap(),
             semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap(),
         );
+    }
+
+    #[test]
+    fn startup_window_shows_controls_and_recent_wrapped_log_entries() {
+        let (context, mut app) = test_app();
+        configure_appearance(&context);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                STARTUP_SIZE.into(),
+            )),
+            ..Default::default()
+        };
+        let _ = context.run(input.clone(), |context| app.show(context));
+        app.log = (1..=24).map(|index| format!("Eintrag {index}")).collect();
+        let last = "Letzte Meldung: ".to_owned() + &"Ein längerer Protokolltext. ".repeat(9);
+        app.log.push(last.clone());
+        // The scroll area needs one frame to measure the log before anchoring it to the bottom.
+        let _ = context.run(input.clone(), |context| app.show(context));
+        let output = context.run(input, |context| app.show(context));
+        for expected in [
+            "Prüfen und aktualisieren",
+            "Bitte Serveradresse und Clientordner konfigurieren.",
+            "Protokoll",
+            "Eintrag 22",
+            &last,
+        ] {
+            let visible = output.shapes.iter().any(|shape| {
+                let egui::Shape::Text(text) = &shape.shape else {
+                    return false;
+                };
+                text.galley.text() == expected
+                    && shape
+                        .clip_rect
+                        .contains_rect(text.galley.rect.translate(text.pos.to_vec2()))
+                    && (expected != last || text.galley.rows.len() > 1)
+            });
+            assert!(visible, "Text fehlt oder ist abgeschnitten: {expected}");
+        }
     }
 
     #[test]

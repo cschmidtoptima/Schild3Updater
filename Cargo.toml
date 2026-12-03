@@ -1,6 +1,6 @@
 [package]
 name = "schild3-updater"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "Windows-Updater für SchILD3 mit SVWS-Kompatibilitätsprüfung, Sicherungen und GitHub-Selbstaktualisierung."
 repository = "https://github.com/cschmidtoptima/Schild3Updater"

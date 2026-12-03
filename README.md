@@ -33,6 +33,8 @@ Das Projekt steht unter der liberalen **MIT-Lizenz**. Auch kommerzielle Nutzung,
 
 Bei jedem Programmstart wird mit den gespeicherten Einstellungen einmal automatisch im Hintergrund auf eine passende neuere Clientversion geprüft. Ohne konfigurierte Serveradresse und Clientordner wird keine Prüfung gestartet. Fehler erscheinen im Hauptfenster und im Protokoll.
 
+Das Protokoll bleibt am unteren Fensterrand sichtbar und lässt sich separat scrollen. Lange Meldungen werden umgebrochen. Das Kopiersymbol kopiert das gesamte Protokoll.
+
 Ist ein Update verfügbar, erscheint ein Dialog mit Serverversion sowie installierter und angebotener Clientversion. **OK** startet den Download und die Installation dieser Version. **Abbrechen**, Escape oder das Schließen des Dialogs verwirft das Angebot, ohne Clientdateien zu verändern. Bei bereits passendem Client erscheint kein Update-Dialog. Vor der Installation werden Server- und Clientversion erneut geprüft.
 
 Das Programm führt keine unbeaufsichtigten Hintergrundupdates aus und startet SchILD3 nicht automatisch. Bei UNC-Pfaden gelten die Netzwerkberechtigungen des angemeldeten Windows-Benutzers. Zugangsdaten werden nicht gespeichert. Schreibrechte im Updater-Ordner zum Speichern der Einstellungen und im gesamten betroffenen Clientordner zum Aktualisieren sind erforderlich. Eine bisher unter `%APPDATA%\SchILD3Updater\settings.json` gespeicherte Konfiguration wird nicht automatisch übernommen; sie kann bei Bedarf neben die Updater-EXE verschoben werden.
@@ -41,7 +43,7 @@ Vor dem ersten produktiven Einsatz mit einer Testkopie prüfen und eine unabhän
 
 ## Updater-Version und Selbstaktualisierung
 
-Die Programmversion wird zentral in `Cargo.toml` gepflegt (aktuell **0.2.1**). Oberfläche, Windows-Dateiversion, Produktversion und Manifest übernehmen diese Version beim Build.
+Die Programmversion wird zentral in `Cargo.toml` gepflegt (aktuell **0.2.2**). Oberfläche, Windows-Dateiversion, Produktversion und Manifest übernehmen diese Version beim Build.
 
 Bei jedem Start prüft der Updater zunächst den neuesten stabilen Release unter <https://github.com/cschmidtoptima/Schild3Updater/releases>. Das funktioniert auch ohne konfigurierte SchILD3-Verbindung. Eine neuere Version wird mit eigenem Dialog angeboten: **OK** lädt die EXE und startet nach dem Austausch neu; **Abbrechen**, Escape oder Schließen des Dialogs lässt die EXE unverändert. Danach folgt die bisherige Clientprüfung. Unter **Info > Auf Updater-Update prüfen** kann die Prüfung erneut gestartet werden. Netzwerk-/GitHub-Fehler werden protokolliert und blockieren die Clientprüfung nicht.
 
@@ -63,16 +65,16 @@ git tag v0.3.0
 git push origin v0.3.0
 ```
 
-Für den ersten korrigierten Release dieses Standes stattdessen `v0.2.1` verwenden. Nach der Veröffentlichung prüft der Workflow den echten Download und den EXE-Austausch in einem isolierten Testprozess. Schlägt dieser Test fehl, wird der Release wieder zum Entwurf zurückgesetzt. Erst nach erfolgreichem Workflow und veröffentlichtem Release können installierte Updater die Datei herunterladen. Die Prüfsumme in der GitHub-API kann kurz nach dem Upload noch fehlen; in diesem Fall wird das Update bis zur erneuten Prüfung nicht angeboten. Die EXE ist weiterhin nicht digital signiert; SHA-256 ersetzt keine Herausgebersignatur und schützt nicht gegen ein kompromittiertes GitHub-Konto.
+Nach der Veröffentlichung prüft der Workflow den echten Download und den EXE-Austausch in einem isolierten Testprozess. Schlägt dieser Test fehl, wird der Release wieder zum Entwurf zurückgesetzt. Erst nach erfolgreichem Workflow und veröffentlichtem Release können installierte Updater die Datei herunterladen. Die Prüfsumme in der GitHub-API kann kurz nach dem Upload noch fehlen; in diesem Fall wird das Update bis zur erneuten Prüfung nicht angeboten. Die EXE ist weiterhin nicht digital signiert; SHA-256 ersetzt keine Herausgebersignatur und schützt nicht gegen ein kompromittiertes GitHub-Konto.
 
 ## Client-Versionsauswahl
 
 - Serverversion: öffentlicher SVWS-Endpunkt `status/version` relativ zur konfigurierten Instanzadresse. HTTPS-Zertifikate werden normal validiert.
 - Clientversion: Windows-Dateiversion von `SchILD30.exe`, die ersten drei Versionsbestandteile.
 - Quelle: <https://github.com/SVWS-NRW/Schild-NRW-3/releases/>, ohne Entwurfs- und Vorabversionen.
-- Es zählen ausschließlich eindeutige `Lauffähig mit ... SVWS-Server ...`-Freigaben in den Releasehinweisen, mit exakter Serverversion. Eine nur erwähnte Version oder eine unbekannte Formulierung reicht nicht.
+- Es zählen ausschließlich eindeutige `Lauffähig mit ... SVWS-Server ...`-Freigaben in den Releasehinweisen. Mehrere mit `&` getrennte Versionen sind zulässig; die laufende Serverversion muss exakt einer davon entsprechen. Eine nur erwähnte Version oder eine unbekannte Formulierung reicht nicht.
 - Aus passenden Releases wird die höchste stabile Clientversion mit `Setup_SchILD3_vVERSION.zip` gewählt. Keine automatische Rückstufung und kein Raten anhand ähnlicher Versionsnummern.
-- Vor der Installation werden der SHA-256-Digest aus der GitHub-API, die EXE-Version im ZIP und `server.json` des Pakets geprüft. Fehlende Prüfsummen oder Widersprüche sperren das Update.
+- Vor der Installation werden der SHA-256-Digest aus der GitHub-API, die EXE-Version im ZIP und `server.json` des Pakets geprüft. Die im Paket angegebene Serverversion muss ebenfalls exakt in derselben Freigabezeile stehen. Fehlende Prüfsummen oder Widersprüche sperren das Update.
 - GitHub begrenzt anonyme API-Anfragen; bei HTTP 403/429 später erneut versuchen.
 
 ## Dateierhalt und Sicherung
